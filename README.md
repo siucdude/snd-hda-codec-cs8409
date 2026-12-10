@@ -7,7 +7,7 @@ built-in speakers and headphone jack often stay silent. This driver gets them wo
 
 | Linux kernel | Status |
 |---|---|
-| **7.0** (Ubuntu 26.04, Ubuntu 24.04 HWE, Zorin OS 18.2) | ⚠️ Needs version **1.1** or newer. Builds, and its data layout matches 7.0.0-44; speaker testing on the iMac is in progress |
+| **7.0** (Ubuntu 26.04, Ubuntu 24.04 HWE, Zorin OS 18.2) | ✅ Tested and working with version **1.1** or newer (iMac18,3, Zorin OS 18.2, kernel 7.0.0-44: boots cleanly, both speakers play). Headphone jack not yet tested on 7.0. **Do not use 1.0** (see warning below) |
 | **6.17** | ✅ Tested and working (iMac18,3, 27" 5K) |
 | Older than 6.17 | ❌ Use the original driver by [egorenar](https://github.com/egorenar/snd-hda-codec-cs8409) |
 
@@ -57,6 +57,13 @@ updates, so you only install it once and your sound keeps working.
 ```bash
 sudo apt install git dkms gcc make linux-headers-$(uname -r)
 ```
+DKMS can only rebuild the driver for a new kernel if that kernel's headers are installed too.
+On Ubuntu-based systems, install the headers package that matches your kernel package so they
+arrive with every kernel update. For example, on the Ubuntu 24.04 HWE kernel (which gives
+Zorin OS 18.2 kernel 7.0):
+```bash
+sudo apt install linux-headers-generic-hwe-24.04
+```
 
 **Fedora**
 ```bash
@@ -68,7 +75,24 @@ sudo dnf install git dkms gcc make kernel-devel
 sudo pacman -S git dkms gcc make linux-headers
 ```
 
-### 2. Download and install the driver
+### 2. Remove any older copy of this driver
+
+Skip this step on a fresh install.
+
+**Upgrading from DKMS version 1.0** (1.0 crashes kernel 7.0.10 and newer at startup):
+```bash
+sudo dkms remove snd-hda-codec-cs8409/1.0 --all
+sudo rm -rf /usr/src/snd-hda-codec-cs8409-1.0
+```
+
+**Installed before with `sudo make install`?** Remove those copies so they don't conflict with
+the DKMS one, then refresh each kernel's module list:
+```bash
+sudo rm -f /lib/modules/*/updates/snd-hda-codec-cs8409.ko
+for k in $(ls /lib/modules); do sudo depmod -a "$k"; done
+```
+
+### 3. Download and install the driver
 
 ```bash
 git clone https://github.com/siucdude/snd-hda-codec-cs8409.git
@@ -79,27 +103,40 @@ sudo dkms add snd-hda-codec-cs8409/1.1
 sudo dkms install snd-hda-codec-cs8409/1.1
 ```
 
-### 3. Restart your computer
+`dkms install` builds the driver only for the kernel that is running now. DKMS builds it
+automatically for kernels you install later. If a newer kernel is **already installed** but you
+haven't started it yet (for example, you're on 6.17 and 7.0 is waiting), build for it too:
+```bash
+ls /lib/modules                                            # lists your installed kernels
+sudo dkms install snd-hda-codec-cs8409/1.1 -k 7.0.0-44-generic   # use your version
+```
+
+### 4. Restart your computer
 
 That's it. Your speakers and headphone jack should now work.
-
-> **Installed an older version of this driver with `sudo make install`?** Remove those copies
-> first so they don't conflict with the new one:
-> ```bash
-> sudo rm -f /lib/modules/*/updates/snd-hda-codec-cs8409.ko
-> ```
 
 ---
 
 ## Check that it's working
 
 ```bash
-dkms status                        # should say: snd-hda-codec-cs8409/1.1 ... installed
+uname -r                           # the kernel you're running
+dkms status                        # should say: snd-hda-codec-cs8409/1.1, <your kernel>, ...: installed
 modinfo -n snd-hda-codec-cs8409    # path should contain "updates/dkms"
+lsmod | grep cs8409                # should list snd_hda_codec_cs8409 (the driver is loaded)
 aplay -l                           # should list "CS8409/CS42L83 Analog"
+sudo dmesg | grep -i cs8409        # should show "autoconfig for CS8409", and no errors
 ```
 
-Then play some audio and try plugging in headphones.
+The kernel log will also say that `snd_hda_codec_cs8409` "taints kernel" because it is
+out-of-tree and unsigned. That is expected for any driver installed this way.
+
+Then test the speakers. You should hear "Front Left" from the left and "Front Right" from the
+right:
+```bash
+speaker-test -c 2 -t wav -l 1
+```
+Finally, plug in headphones and check that the sound moves to them.
 
 ---
 
@@ -154,7 +191,7 @@ Restart, and Linux goes back to its built-in driver.
 ## What's changed in this fork
 
 - Updated for the audio driver changes in Linux kernel 6.17.
-- **1.1:** fixed a boot crash on kernel 7.0.10 and newer. The bundled `hda_local.h` now matches
+- **1.1:** fixed a boot crash on kernel 7.0.10 and newer. Tested on kernel 7.0.0-44. The bundled `hda_local.h` now matches
   the kernel's `struct hda_multi_out` layout on both 6.17 and 7.0. If your distribution kernel
   has a different layout, override the check by adding
   `-DHDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL=0` (or `=1`) to `KBUILD_EXTRA_CFLAGS` in the `Makefile`.
