@@ -7,11 +7,24 @@ built-in speakers and headphone jack often stay silent. This driver gets them wo
 
 | Linux kernel | Status |
 |---|---|
-| **7.0** (Ubuntu 26.04, Ubuntu 24.04 HWE, Zorin OS 18.2) | ✅ Builds and installs cleanly (tested on 7.0.0-44) |
+| **7.0** (Ubuntu 26.04, Ubuntu 24.04 HWE, Zorin OS 18.2) | ⚠️ Needs version **1.1** or newer. Builds, and its data layout matches 7.0.0-44; speaker testing on the iMac is in progress |
 | **6.17** | ✅ Tested and working (iMac18,3, 27" 5K) |
 | Older than 6.17 | ❌ Use the original driver by [egorenar](https://github.com/egorenar/snd-hda-codec-cs8409) |
 
 To see your kernel version, run `uname -r`.
+
+> [!WARNING]
+> **Version 1.0 stops kernel 7.0.10 and newer from booting.** Ubuntu's 7.0.0-44 is one of
+> these kernels. If you installed 1.0 and your Mac now freezes or restarts during startup:
+> restart, hold **Shift** (or press **Esc**), open **Advanced options**, start your older
+> 6.17 kernel, and run:
+> ```bash
+> sudo dkms remove snd-hda-codec-cs8409/1.0 --all
+> sudo rm -rf /usr/src/snd-hda-codec-cs8409-1.0
+> ```
+> Then install version 1.1 as described below. Cause: kernel 7.0.10 added a field to an
+> internal sound structure. Version 1.0's copy of that structure was 8 bytes too short, so the
+> kernel crashed while loading the driver.
 
 ---
 
@@ -60,10 +73,10 @@ sudo pacman -S git dkms gcc make linux-headers
 ```bash
 git clone https://github.com/siucdude/snd-hda-codec-cs8409.git
 cd snd-hda-codec-cs8409
-sudo mkdir -p /usr/src/snd-hda-codec-cs8409-1.0
-sudo cp *.c *.h Makefile dkms.conf /usr/src/snd-hda-codec-cs8409-1.0/
-sudo dkms add snd-hda-codec-cs8409/1.0
-sudo dkms install snd-hda-codec-cs8409/1.0
+sudo mkdir -p /usr/src/snd-hda-codec-cs8409-1.1
+sudo cp *.c *.h Makefile dkms.conf /usr/src/snd-hda-codec-cs8409-1.1/
+sudo dkms add snd-hda-codec-cs8409/1.1
+sudo dkms install snd-hda-codec-cs8409/1.1
 ```
 
 ### 3. Restart your computer
@@ -81,7 +94,7 @@ That's it. Your speakers and headphone jack should now work.
 ## Check that it's working
 
 ```bash
-dkms status                        # should say: snd-hda-codec-cs8409/1.0 ... installed
+dkms status                        # should say: snd-hda-codec-cs8409/1.1 ... installed
 modinfo -n snd-hda-codec-cs8409    # path should contain "updates/dkms"
 aplay -l                           # should list "CS8409/CS42L83 Analog"
 ```
@@ -95,7 +108,7 @@ Then play some audio and try plugging in headphones.
 **No sound after a kernel update**
 Run `dkms status`. If the new kernel isn't listed as `installed`, make sure its headers are
 installed (Ubuntu: `sudo apt install linux-headers-$(uname -r)`) and run
-`sudo dkms install snd-hda-codec-cs8409/1.0`, then restart.
+`sudo dkms install snd-hda-codec-cs8409/1.1`, then restart.
 
 **Sound worked before and stopped after upgrading the kernel**
 Restart, hold **Shift** (or press **Esc**) while the computer starts, open
@@ -130,8 +143,8 @@ commands, for example `make KVER=7.0.0-44-generic` and `sudo make install KVER=7
 ## Uninstall
 
 ```bash
-sudo dkms remove snd-hda-codec-cs8409/1.0 --all
-sudo rm -rf /usr/src/snd-hda-codec-cs8409-1.0
+sudo dkms remove snd-hda-codec-cs8409/1.1 --all
+sudo rm -rf /usr/src/snd-hda-codec-cs8409-1.1
 ```
 
 Restart, and Linux goes back to its built-in driver.
@@ -140,7 +153,11 @@ Restart, and Linux goes back to its built-in driver.
 
 ## What's changed in this fork
 
-- Updated for the audio driver changes in Linux kernel 6.17, so it builds and works on 6.17 and 7.0.
+- Updated for the audio driver changes in Linux kernel 6.17.
+- **1.1:** fixed a boot crash on kernel 7.0.10 and newer. The bundled `hda_local.h` now matches
+  the kernel's `struct hda_multi_out` layout on both 6.17 and 7.0. If your distribution kernel
+  has a different layout, override the check by adding
+  `-DHDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL=0` (or `=1`) to `KBUILD_EXTRA_CFLAGS` in the `Makefile`.
 - Added DKMS support for automatic rebuilds after kernel updates.
 - Fixed `make install KVER=...` so it installs correctly for a kernel other than the one running.
 - Cleaned up compiler warnings.

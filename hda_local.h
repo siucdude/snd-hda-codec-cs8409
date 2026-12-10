@@ -200,6 +200,25 @@ enum { HDA_DIG_NONE, HDA_DIG_EXCLUSIVE, HDA_DIG_ANALOG_DUP }; /* dig_out_used */
 
 #define HDA_MAX_OUTS	5
 
+/*
+ * struct hda_multi_out gained a trailing share_spdif_kctl pointer in
+ * kernel 7.0.10 (upstream commit 6692ed9b4ced, "ALSA: hda: Notify IEC958
+ * Default PCM switch state changes"). It is embedded in struct hda_gen_spec,
+ * so this copy must match the running kernel exactly: if it is 8 bytes short,
+ * every later hda_gen_spec field is misplaced and snd_hda_codec_generic
+ * crashes in create_input_ctls() while the module loads at boot.
+ * Override with -DHDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL=0/1 for distro kernels
+ * that backport or drop that commit.
+ */
+#include <linux/version.h>
+#ifndef HDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 10)
+#define HDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL 1
+#else
+#define HDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL 0
+#endif
+#endif
+
 struct hda_multi_out {
 	int num_dacs;		/* # of DACs, must be more than 1 */
 	const hda_nid_t *dac_nids;	/* DAC list */
@@ -219,6 +238,9 @@ struct hda_multi_out {
 	unsigned int spdif_rates;
 	unsigned int spdif_maxbps;
 	u64 spdif_formats;
+#if HDA_MULTI_OUT_HAS_SHARE_SPDIF_KCTL
+	struct snd_kcontrol *share_spdif_kctl; /* cached shared SPDIF switch */
+#endif
 };
 
 int snd_hda_create_spdif_share_sw(struct hda_codec *codec,
