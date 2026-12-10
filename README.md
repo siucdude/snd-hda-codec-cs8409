@@ -35,7 +35,31 @@ sudo pacman -S gcc linux-headers make patch wget
 sudo xbps-install -S gcc make linux-headers patch wget
 ```
 
-### Build and Install
+### Recommended: install with DKMS
+
+DKMS rebuilds the driver automatically every time your kernel is updated, so audio keeps working after upgrades.
+
+```bash
+sudo apt install dkms        # Fedora: sudo dnf install dkms   Arch: sudo pacman -S dkms
+git clone https://github.com/siucdude/snd-hda-codec-cs8409.git
+cd snd-hda-codec-cs8409
+sudo mkdir -p /usr/src/snd-hda-codec-cs8409-1.0
+sudo cp *.c *.h Makefile dkms.conf /usr/src/snd-hda-codec-cs8409-1.0/
+sudo dkms install snd-hda-codec-cs8409/1.0
+```
+
+Check it with `dkms status`, then reboot.
+
+If you previously installed the driver manually with `sudo make install`, remove those copies first so they don't conflict with the DKMS one:
+```bash
+sudo rm -f /lib/modules/*/updates/snd-hda-codec-cs8409.ko
+```
+
+To uninstall: `sudo dkms remove snd-hda-codec-cs8409/1.0 --all`
+
+### Manual Build and Install
+
+Without DKMS you must repeat these steps after every kernel update.
 
 1. **Clone the repository:**
    ```bash
@@ -52,6 +76,7 @@ sudo xbps-install -S gcc make linux-headers patch wget
    ```bash
    sudo make install
    ```
+   To build and install for a kernel other than the one you are running (for example, a newly installed kernel before you reboot into it), add `KVER=<kernel version>` to both commands, e.g. `make KVER=7.0.0-44-generic` and `sudo make install KVER=7.0.0-44-generic`.
 
 4. **Load the module:**
    ```bash

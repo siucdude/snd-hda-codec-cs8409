@@ -20,4 +20,4 @@ clean:
 install:
 	mkdir -p $(KDIR)/updates/
 	cp snd-hda-codec-cs8409.ko $(KDIR)/updates/
-	depmod -a
+	depmod -a $(notdir $(KDIR))
