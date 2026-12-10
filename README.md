@@ -1,104 +1,157 @@
-# snd-hda-codec-cs8409
+# Linux sound driver for 2017–2019 iMacs and 2016–2017 MacBook Pros
 
-A Linux kernel audio driver for the Cirrus Logic CS8409 HDA bridge chip, providing support for various Apple devices such as the iMac 27" 5K and MacBook Pro.
+**Supports Linux kernel 6.17 and kernel 7.0.**
 
-This repository includes modernization patches to ensure compatibility with **Linux Kernel 6.17** and later.
+These Macs use a Cirrus Logic **CS8409** audio chip. With the driver that ships in Linux, the
+built-in speakers and headphone jack often stay silent. This driver gets them working again.
 
-## Features
-- Audio playback and capture support for CS8409.
-- Dynamic jack detection (headphones vs. speakers).
-- Modernized HDA operations and API usage for Kernel 6.17+.
-- Cleaned up compiler warnings for a strict build environment.
+| Linux kernel | Status |
+|---|---|
+| **7.0** (Ubuntu 26.04, Ubuntu 24.04 HWE, Zorin OS 18.2) | ✅ Builds and installs cleanly (tested on 7.0.0-44) |
+| **6.17** | ✅ Tested and working (iMac18,3, 27" 5K) |
+| Older than 6.17 | ❌ Use the original driver by [egorenar](https://github.com/egorenar/snd-hda-codec-cs8409) |
 
-## Installation
+To see your kernel version, run `uname -r`.
 
-### Prerequisites
-Make sure you have the Linux kernel headers and build essentials installed for your distribution:
+---
 
-**Ubuntu/Debian**
+## Does my Mac need this?
+
+Supported models:
+
+- **iMac 2017–2019:** iMac18,1, iMac18,2, iMac18,3 (27" 5K), iMac19,1
+- **MacBook Pro 2016–2017:** MacBookPro13,1, MacBookPro14,2, MacBookPro14,3
+
+To check your Mac, run these two commands:
+
 ```bash
-sudo apt install gcc linux-headers-generic make patch wget
+cat /sys/class/dmi/id/product_name
+cat /proc/asound/card*/codec#* | grep Codec
+```
+
+If the second command shows `Cirrus Logic CS8409`, this driver is for you.
+
+---
+
+## Install (recommended)
+
+This method uses **DKMS**, which rebuilds the driver automatically every time your kernel
+updates, so you only install it once and your sound keeps working.
+
+### 1. Install the tools
+
+**Ubuntu, Zorin OS, Linux Mint, Pop!_OS, Debian**
+```bash
+sudo apt install git dkms gcc make linux-headers-$(uname -r)
 ```
 
 **Fedora**
 ```bash
-sudo dnf install gcc kernel-devel make patch wget
+sudo dnf install git dkms gcc make kernel-devel
 ```
 
 **Arch Linux**
 ```bash
-sudo pacman -S gcc linux-headers make patch wget
+sudo pacman -S git dkms gcc make linux-headers
 ```
 
-**Void Linux**
-```bash
-sudo xbps-install -S gcc make linux-headers patch wget
-```
-
-### Recommended: install with DKMS
-
-DKMS rebuilds the driver automatically every time your kernel is updated, so audio keeps working after upgrades.
+### 2. Download and install the driver
 
 ```bash
-sudo apt install dkms        # Fedora: sudo dnf install dkms   Arch: sudo pacman -S dkms
 git clone https://github.com/siucdude/snd-hda-codec-cs8409.git
 cd snd-hda-codec-cs8409
 sudo mkdir -p /usr/src/snd-hda-codec-cs8409-1.0
 sudo cp *.c *.h Makefile dkms.conf /usr/src/snd-hda-codec-cs8409-1.0/
+sudo dkms add snd-hda-codec-cs8409/1.0
 sudo dkms install snd-hda-codec-cs8409/1.0
 ```
 
-Check it with `dkms status`, then reboot.
+### 3. Restart your computer
 
-If you previously installed the driver manually with `sudo make install`, remove those copies first so they don't conflict with the DKMS one:
+That's it. Your speakers and headphone jack should now work.
+
+> **Installed an older version of this driver with `sudo make install`?** Remove those copies
+> first so they don't conflict with the new one:
+> ```bash
+> sudo rm -f /lib/modules/*/updates/snd-hda-codec-cs8409.ko
+> ```
+
+---
+
+## Check that it's working
+
 ```bash
-sudo rm -f /lib/modules/*/updates/snd-hda-codec-cs8409.ko
+dkms status                        # should say: snd-hda-codec-cs8409/1.0 ... installed
+modinfo -n snd-hda-codec-cs8409    # path should contain "updates/dkms"
+aplay -l                           # should list "CS8409/CS42L83 Analog"
 ```
 
-To uninstall: `sudo dkms remove snd-hda-codec-cs8409/1.0 --all`
+Then play some audio and try plugging in headphones.
 
-### Manual Build and Install
+---
 
-Without DKMS you must repeat these steps after every kernel update.
+## Troubleshooting
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/siucdude/snd-hda-codec-cs8409.git
-   cd snd-hda-codec-cs8409
-   ```
+**No sound after a kernel update**
+Run `dkms status`. If the new kernel isn't listed as `installed`, make sure its headers are
+installed (Ubuntu: `sudo apt install linux-headers-$(uname -r)`) and run
+`sudo dkms install snd-hda-codec-cs8409/1.0`, then restart.
 
-2. **Build the module:**
-   ```bash
-   make
-   ```
+**Sound worked before and stopped after upgrading the kernel**
+Restart, hold **Shift** (or press **Esc**) while the computer starts, open
+**Advanced options**, and pick your previous kernel. Your sound will work there while you
+fix the new one.
 
-3. **Install the module:**
-   ```bash
-   sudo make install
-   ```
-   To build and install for a kernel other than the one you are running (for example, a newly installed kernel before you reboot into it), add `KVER=<kernel version>` to both commands, e.g. `make KVER=7.0.0-44-generic` and `sudo make install KVER=7.0.0-44-generic`.
+**Secure Boot**
+If Secure Boot is turned on, DKMS may ask you to create a password and enroll a key on the
+next restart. Follow the blue on-screen prompts, or the driver will not load.
 
-4. **Load the module:**
-   ```bash
-   sudo modprobe snd-hda-codec-cs8409
-   ```
-   *Note: You may need to reboot your system for the changes to take full effect and for the audio server to properly recognize the new hardware routing.*
+**Still stuck?**
+Open an [issue](https://github.com/siucdude/snd-hda-codec-cs8409/issues) and include your
+Mac model, `uname -r`, and the output of `sudo dmesg | grep -i cs8409`.
 
-## Verification
-You can verify that the driver has loaded correctly by checking the kernel ring buffer:
+---
+
+## Manual install (without DKMS)
+
+Only use this if you can't use DKMS. You'll need to repeat it after **every** kernel update.
+
 ```bash
-dmesg | grep cs8409
+make
+sudo make install
+sudo reboot
 ```
 
-You should also see the module listed in the loaded kernel modules:
+To build for a kernel you've installed but haven't started yet, add its version to both
+commands, for example `make KVER=7.0.0-44-generic` and `sudo make install KVER=7.0.0-44-generic`.
+
+---
+
+## Uninstall
+
 ```bash
-lsmod | grep snd_hda_codec_cs8409
+sudo dkms remove snd-hda-codec-cs8409/1.0 --all
+sudo rm -rf /usr/src/snd-hda-codec-cs8409-1.0
 ```
 
-## Acknowledgments
-A huge thank you to the original authors and contributors who made this driver possible:
-- **Alexander Egorenkov** for the initial user i forked from and CS8409 TAS5764L support.
-- The open-source community members (including milan475) who helped reverse-engineer and test the hardware quirks for Apple devices.
+Restart, and Linux goes back to its built-in driver.
+
+---
+
+## What's changed in this fork
+
+- Updated for the audio driver changes in Linux kernel 6.17, so it builds and works on 6.17 and 7.0.
+- Added DKMS support for automatic rebuilds after kernel updates.
+- Fixed `make install KVER=...` so it installs correctly for a kernel other than the one running.
+- Cleaned up compiler warnings.
+
+## Credits
+
+- **Alexander Egorenkov** ([egorenar](https://github.com/egorenar/snd-hda-codec-cs8409)), for the
+  original driver this fork is based on and the CS8409 TAS5764L support.
+- The community members, including milan475, who reverse-engineered and tested the Apple
+  hardware quirks.
 
 ## License
-This project is licensed under the GPL-2.0-or-later license, in accordance with the Linux Kernel module standards.
+
+GPL-2.0-or-later, the same as the Linux kernel.
